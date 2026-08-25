@@ -33,7 +33,7 @@ sudo apt install build-essential libcurl4-openssl-dev libcjson-dev
 sudo dnf install gcc make libcurl-devel cjson-devel
 ```
 
-**\*Arch Linux:**
+**Arch Linux:**
 
 ```bash
 sudo pacman -S gcc make curl cjson
