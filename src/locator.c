@@ -38,21 +38,42 @@ typedef struct {
 	pthread_mutex_t *lock;
 } PipelineWorkerArgs;
 
+#define IP(a, b, c, d) (((uint32_t)(a) << 24) | ((uint32_t)(b) << 16) | ((uint32_t)(c) << 8) | (uint32_t)(d))
+
+typedef struct {
+	uint32_t network;
+	int prefix_bits; // "/8" -> 8
+} IpRange;
+
+// ip in one of these -> not public
+static const IpRange NOT_PUBLIC_RANGES[] = {
+    {IP(127, 0, 0, 0), 8},    // loopback
+    {IP(10, 0, 0, 0), 8},     // private
+    {IP(172, 16, 0, 0), 12},  // private
+    {IP(192, 168, 0, 0), 16}, // private
+    {IP(169, 254, 0, 0), 16}, // link-local
+    {IP(100, 64, 0, 0), 10},  // carrier-grade NAT
+    {IP(0, 0, 0, 0), 8},      // "this network"
+    {IP(224, 0, 0, 0), 4},    // multicast
+    {IP(240, 0, 0, 0), 4},    // reserved
+};
+
+#define NOT_PUBLIC_RANGE_COUNT (sizeof(NOT_PUBLIC_RANGES) / sizeof(NOT_PUBLIC_RANGES[0]))
+
+// compare only first prefix_bits bits
+static bool is_in_range(uint32_t ip, IpRange range) {
+	int shift = 32 - range.prefix_bits;
+	return (ip >> shift) == (range.network >> shift);
+}
+
 static bool is_public_ip(const struct in_addr *addr) {
-	if (!addr) return false;
+	if (!addr) { return false; }
 
 	uint32_t ip = ntohl(addr->s_addr);
 
-	if ((ip >> 24) == 127) return false;                // 127.0.0.0/8
-	if ((ip >> 24) == 10) return false;                 // 10.0.0.0/8
-	if ((ip >> 20) == ((172 << 4) | 1)) return false;   // 172.16.0.0/12
-	if ((ip >> 16) == ((192 << 8) | 168)) return false; // 192.168.0.0/16
-	if ((ip >> 16) == ((169 << 8) | 254)) return false; // 169.254.0.0/16
-	if ((ip >> 22) == ((100 << 2) | 1)) return false;   // 100.64.0.0/10
-	if ((ip >> 24) == 0) return false;                  // 0.0.0.0/8
-	if ((ip >> 28) == 14) return false;                 // 224.0.0.0/4
-	if ((ip >> 28) == 15) return false;                 // 240.0.0.0/4
-
+	for (size_t i = 0; i < NOT_PUBLIC_RANGE_COUNT; i++) {
+		if (is_in_range(ip, NOT_PUBLIC_RANGES[i])) { return false; }
+	}
 	return true;
 }
 
