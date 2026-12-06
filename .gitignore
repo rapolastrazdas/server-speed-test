@@ -3,5 +3,5 @@
 *.out
 .vscode/
 .clang-format
-.bin/*
-.obj/*
+bin/
+obj/
