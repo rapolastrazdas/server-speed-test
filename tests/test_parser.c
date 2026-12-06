@@ -136,8 +136,7 @@ TEST(ps_speeds_zero) {
 	assert_true(s->items[0].upload_speed_mbps == 0.0);
 }
 
-// ===== seperate_host_port (CC 12) =====
-// "start != hostname" never true. dead code, test cannot reach
+// ===== separate_host_port (CC 12 before refactoring) =====
 
 static char host[128];
 static int port;
@@ -146,12 +145,12 @@ static int port;
 static void split(const char *text) {
 	strcpy(host, text);
 	port = 0;
-	seperate_host_port(host, &port);
+	separate_host_port(host, &port);
 }
 
 TEST(shp_null) {
 	port = 1234;
-	seperate_host_port(NULL, &port);
+	separate_host_port(NULL, &port);
 	assert_int_equal(port, 1234);
 }
 
@@ -159,14 +158,14 @@ TEST(shp_null) {
 TEST(shp_empty) {
 	host[0] = '\0';
 	port = 1234;
-	seperate_host_port(host, &port);
+	separate_host_port(host, &port);
 	assert_int_equal(port, 1234);
 }
 
 // port NULL -> host still cut
 TEST(shp_port_null) {
 	strcpy(host, "a.lt:80");
-	seperate_host_port(host, NULL);
+	separate_host_port(host, NULL);
 	assert_string_equal(host, "a.lt");
 }
 

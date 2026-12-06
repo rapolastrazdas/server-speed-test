@@ -5,25 +5,32 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void seperate_host_port(char *hostname, int *port) {
-	if (!hostname || *hostname == '\0') return;
+#define DEFAULT_PORT 8080
+#define MAX_PORT 65535
 
-	if (port) *port = 8080;
+// text -> port. bad or out of range -> DEFAULT_PORT
+static int port_from_text(const char *text) {
+	long value = strtol(text, NULL, 10);
+	if (value > 0 && value <= MAX_PORT) { return (int)value; }
+	return DEFAULT_PORT;
+}
 
-	char *start = hostname;
+// "host:port/path" -> hostname = "host", port = number
+static void separate_host_port(char *hostname, int *port) {
+	if (!hostname || *hostname == '\0') { return; }
 
-	char *colon = strchr(start, ':');
-	char *slash = strchr(start, '/');
+	int unused_port;
+	if (!port) { port = &unused_port; } // caller may not want port
 
-	if (colon && (!slash || colon < slash)) {
-		if (port) {
-			int parsed_port = atoi(colon + 1);
-			if (parsed_port > 0 && parsed_port <= 65535) { *port = parsed_port; }
-		}
-		*colon = '\0';
-	} else if (slash) *slash = '\0';
+	// host ends at first ":" or "/"
+	size_t host_end = strcspn(hostname, ":/");
 
-	if (start != hostname) { memmove(hostname, start, strlen(start) + 1); }
+	if (hostname[host_end] == ':') {
+		*port = port_from_text(hostname + host_end + 1);
+	} else {
+		*port = DEFAULT_PORT;
+	}
+	hostname[host_end] = '\0';
 }
 
 static char *read_file(const char *path) {
@@ -112,7 +119,7 @@ static void fill_server_from_json(Server *server, const cJSON *item) {
 	if (cJSON_IsNumber(port)) {
 		server->port = port->valueint;
 	} else if (server->host[0] != '\0') {
-		seperate_host_port(server->host, &server->port);
+		separate_host_port(server->host, &server->port);
 	}
 }
 
