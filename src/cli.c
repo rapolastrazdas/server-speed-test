@@ -4,62 +4,68 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#define DEFAULT_PORT 8080
+#define MAX_PORT 65535
+
+// option letter -> mode. -1 if letter unknown
+static int mode_from_option(int opt) {
+	switch (opt) {
+	case 'h': return MODE_HELP;
+	case 'l': return MODE_LOCATION;
+	case 's': return MODE_SERVER;
+	case 'd': return MODE_DOWNLOAD;
+	case 'u': return MODE_UPLOAD;
+	default: return -1;
+	}
+}
+
+static bool is_speed_test_mode(int mode) {
+	return mode == MODE_DOWNLOAD || mode == MODE_UPLOAD;
+}
+
+// text -> port. returns 1 if not a number or out of range
+static int parse_port(const char *text, int *port) {
+	char *end;
+	long value = strtol(text, &end, 10);
+	if (*end != '\0' || value <= 0 || value > MAX_PORT) { return 1; }
+
+	*port = (int)value;
+	return 0;
+}
+
 int parse_args(int argc, char *argv[], Config *config) {
 	static struct option long_options[] = {
 	    {"help", no_argument, 0, 'h'},           {"location", no_argument, 0, 'l'},     {"server", no_argument, 0, 's'},
 	    {"download", required_argument, 0, 'd'}, {"upload", required_argument, 0, 'u'}, {0, 0, 0, 0}};
 
-	int mode_set_count = 0;
+	int mode_count = 0;
 	int opt;
 
 	config->mode = MODE_AUTOTEST;
 	config->hostname = NULL;
-	config->port = 8080;
+	config->port = DEFAULT_PORT;
 
 	while ((opt = getopt_long(argc, argv, "hlsd:u:", long_options, NULL)) != -1) {
-		switch (opt) {
-		case 'h':
-			config->mode = MODE_HELP;
-			mode_set_count++;
-			break;
-		case 'l':
-			config->mode = MODE_LOCATION;
-			mode_set_count++;
-			break;
-		case 's':
-			config->mode = MODE_SERVER;
-			mode_set_count++;
-			break;
-		case 'd':
-			config->mode = MODE_DOWNLOAD;
-			config->hostname = optarg;
-			mode_set_count++;
-			break;
-		case 'u':
-			config->mode = MODE_UPLOAD;
-			config->hostname = optarg;
-			mode_set_count++;
-			break;
-		default: return 1;
-		}
+		int mode = mode_from_option(opt);
+		if (mode < 0) { return 1; }
 
-		if (mode_set_count > 1) {
+		config->mode = mode;
+		if (is_speed_test_mode(mode)) { config->hostname = optarg; }
+
+		mode_count++;
+		if (mode_count > 1) {
 			fprintf(stderr, "[ERROR] Cannot combine multiple mode flags.\n\n");
 			return 1;
 		}
 	}
-	if (optind < argc) {
-		if (config->mode == MODE_DOWNLOAD || config->mode == MODE_UPLOAD) {
-			char *endptr;
-			long p = strtol(argv[optind], &endptr, 10);
-			if (*endptr == '\0' && p > 0 && p <= 65535) {
-				config->port = (int)p;
-				optind++;
-			} else {
-				fprintf(stderr, "[ERROR] Invalid port number: %s\n\n", argv[optind]);
-				return 1;
-			}
+
+	// download / upload: optional port after host
+	if (optind < argc && is_speed_test_mode(config->mode)) {
+		if (parse_port(argv[optind], &config->port) != 0) {
+			fprintf(stderr, "[ERROR] Invalid port number: %s\n\n", argv[optind]);
+			return 1;
 		}
+		optind++;
 	}
 
 	if (optind < argc) {
