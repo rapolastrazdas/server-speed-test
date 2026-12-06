@@ -65,81 +65,76 @@ static char *read_file(const char *path) {
 	return buffer;
 }
 
-static Servers *parse_servers(const char *json_buffer) {
-	if (!json_buffer) return NULL;
-
-	cJSON *root = cJSON_Parse(json_buffer);
-	if (!root || !cJSON_IsArray(root)) {
-		fprintf(stderr, "[ERROR] Invalid JSON array format.\n");
-		if (root) cJSON_Delete(root);
-		return NULL;
-	}
-
-	int array_size = cJSON_GetArraySize(root);
-	if (array_size <= 0) {
-		cJSON_Delete(root);
-		return NULL;
-	}
+// memory for "count" servers. NULL if count 0 or no memory
+static Servers *create_servers(int count) {
+	if (count <= 0) return NULL;
 
 	Servers *servers = malloc(sizeof(Servers));
 	if (!servers) {
 		perror("[ERROR] Failed to allocate ServerList container");
-		cJSON_Delete(root);
 		return NULL;
 	}
 
-	servers->items = malloc(sizeof(Server) * array_size);
+	servers->items = malloc(sizeof(Server) * count);
 	if (!servers->items) {
 		perror("[ERROR] Failed to allocate memory for server array");
 		free(servers);
+		return NULL;
+	}
+
+	servers->count = 0;
+	return servers;
+}
+
+static void init_server(Server *server) {
+	memset(server, 0, sizeof(*server));
+}
+
+// copy only if json value is text
+static void copy_string(char *dest, size_t size, const cJSON *value) {
+	if (cJSON_IsString(value) && value->valuestring) { snprintf(dest, size, "%s", value->valuestring); }
+}
+
+static void fill_server_from_json(Server *server, const cJSON *item) {
+	const cJSON *id = cJSON_GetObjectItemCaseSensitive(item, "id");
+	const cJSON *port = cJSON_GetObjectItemCaseSensitive(item, "port");
+
+	init_server(server);
+
+	if (cJSON_IsNumber(id)) { server->id = id->valueint; }
+
+	copy_string(server->provider, sizeof(server->provider), cJSON_GetObjectItemCaseSensitive(item, "provider"));
+	copy_string(server->host, sizeof(server->host), cJSON_GetObjectItemCaseSensitive(item, "host"));
+	copy_string(server->ip, sizeof(server->ip), cJSON_GetObjectItemCaseSensitive(item, "ip"));
+	copy_string(server->country, sizeof(server->country), cJSON_GetObjectItemCaseSensitive(item, "country"));
+
+	// no "port" field -> take port from host ("host:port")
+	if (cJSON_IsNumber(port)) {
+		server->port = port->valueint;
+	} else if (server->host[0] != '\0') {
+		seperate_host_port(server->host, &server->port);
+	}
+}
+
+static Servers *parse_servers(const char *json_buffer) {
+	if (!json_buffer) return NULL;
+
+	cJSON *root = cJSON_Parse(json_buffer);
+	if (!cJSON_IsArray(root)) {
+		fprintf(stderr, "[ERROR] Invalid JSON array format.\n");
 		cJSON_Delete(root);
 		return NULL;
 	}
 
-	cJSON *item = NULL;
-	size_t index = 0;
-
-	cJSON_ArrayForEach(item, root) {
-		cJSON *id = cJSON_GetObjectItemCaseSensitive(item, "id");
-		cJSON *country = cJSON_GetObjectItemCaseSensitive(item, "country");
-		cJSON *provider = cJSON_GetObjectItemCaseSensitive(item, "provider");
-		cJSON *host = cJSON_GetObjectItemCaseSensitive(item, "host");
-		cJSON *ip = cJSON_GetObjectItemCaseSensitive(item, "ip");
-		cJSON *port = cJSON_GetObjectItemCaseSensitive(item, "port");
-
-		Server *server = &servers->items[index];
-
-		server->id = 0;
-		server->provider[0] = '\0';
-		server->host[0] = '\0';
-		server->port = 0;
-		server->ip[0] = '\0';
-		server->download_speed_mbps = 0.0;
-		server->upload_speed_mbps = 0.0;
-
-		memset(server->country, 0, sizeof(server->country));
-
-		if (cJSON_IsNumber(id)) { server->id = id->valueint; }
-		if (cJSON_IsString(provider) && provider->valuestring) {
-			snprintf(server->provider, sizeof(server->provider), "%s", provider->valuestring);
+	Servers *servers = create_servers(cJSON_GetArraySize(root));
+	if (servers) {
+		cJSON *item = NULL;
+		cJSON_ArrayForEach(item, root) {
+			fill_server_from_json(&servers->items[servers->count], item);
+			servers->count++;
 		}
-		if (cJSON_IsString(host) && host->valuestring) {
-			snprintf(server->host, sizeof(server->host), "%s", host->valuestring);
-		}
-		if (cJSON_IsNumber(port)) {
-			server->port = port->valueint;
-		} else if (server->host[0] != '\0') {
-			seperate_host_port(server->host, &server->port);
-		}
-		if (cJSON_IsString(ip) && ip->valuestring) { snprintf(server->ip, sizeof(server->ip), "%s", ip->valuestring); }
-		if (cJSON_IsString(country) && country->valuestring) {
-			snprintf(server->country, sizeof(server->country), "%s", country->valuestring);
-		}
-
-		index++;
 	}
 
-	servers->count = index;
 	cJSON_Delete(root);
 	return servers;
 }
